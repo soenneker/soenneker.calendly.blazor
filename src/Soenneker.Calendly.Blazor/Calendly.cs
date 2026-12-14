@@ -98,12 +98,11 @@ public sealed class Calendly : ICalendly
             throw new ArgumentException("Use an HTTPS calendly.com scheduling URL without credentials or a custom port.", nameof(options));
         if (options.Prefill?.CustomAnswers is { } answers)
             foreach (string key in answers.Keys)
-                if (key.Length < 2 || key[0] != 'a' || !int.TryParse(key.AsSpan(1), out int index) || index < 1 || index > 10 || key != $"a{index}")
+                if (key != "a10" && (key.Length != 2 || key[0] != 'a' || key[1] is < '1' or > '9'))
                     throw new ArgumentException("Custom answer keys must be a1 through a10.", nameof(options));
-        if (options.Utm is { } utm)
-            foreach (string? value in new[] { utm.UtmCampaign, utm.UtmSource, utm.UtmMedium, utm.UtmContent, utm.UtmTerm })
-                if (value?.Length > 255)
-                    throw new ArgumentException("UTM values cannot exceed 255 characters.", nameof(options));
+        if (options.Utm is { } utm && (utm.UtmCampaign?.Length > 255 || utm.UtmSource?.Length > 255 ||
+            utm.UtmMedium?.Length > 255 || utm.UtmContent?.Length > 255 || utm.UtmTerm?.Length > 255))
+            throw new ArgumentException("UTM values cannot exceed 255 characters.", nameof(options));
     }
 
     [JSInvokable]
@@ -120,7 +119,7 @@ public sealed class Calendly : ICalendly
         };
         if (handlers is null) return;
         CalendlyEvent data = JsonSerializer.Deserialize(json, LibraryJsonContext.Default.CalendlyEvent)!;
-        foreach (Func<CalendlyEvent, Task> handler in handlers.GetInvocationList())
+        foreach (Func<CalendlyEvent, Task> handler in Delegate.EnumerateInvocationList(handlers))
             await handler(data);
     }
 
