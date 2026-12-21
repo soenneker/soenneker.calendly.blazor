@@ -48,16 +48,20 @@ public sealed class Calendly : ICalendly
     public async ValueTask Initialize(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime.Token);
-        await _initializer.Init(linked.Token);
+        CancellationToken lifetime = _lifetime.Token;
+        using CancellationTokenSource? source = cancellationToken.CanBeCanceled ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime) : null;
+        CancellationToken linked = source?.Token ?? lifetime;
+        await _initializer.Init(linked);
     }
 
     private async ValueTask Invoke(string method, CancellationToken token, params object?[] args)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, _lifetime.Token);
-        await _initializer.Init(linked.Token);
-        try { await _session!.InvokeVoidAsync(method, linked.Token, args); }
+        CancellationToken lifetime = _lifetime.Token;
+        using CancellationTokenSource? source = token.CanBeCanceled ? CancellationTokenSource.CreateLinkedTokenSource(token, lifetime) : null;
+        CancellationToken linked = source?.Token ?? lifetime;
+        await _initializer.Init(linked);
+        try { await _session!.InvokeVoidAsync(method, linked, args); }
         catch (JSDisconnectedException) { throw; }
         catch (JSException ex) { throw new InvalidOperationException($"Calendly operation '{method}' failed.", ex); }
     }
